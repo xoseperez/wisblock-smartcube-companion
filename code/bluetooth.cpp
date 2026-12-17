@@ -112,9 +112,9 @@ void bluetooth_scan_callback(ble_gap_evt_adv_report_t* report) {
             // Device name
             memset(_bluetooth_peer_name, 0, sizeof(_bluetooth_peer_name));
             if (Bluefruit.Scanner.parseReportByType(report, BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME, (uint8_t*) _bluetooth_peer_name, sizeof(_bluetooth_peer_name))) {
-                Serial.printf("%14s %s\n", ", complete name: ", _bluetooth_peer_name);
+                Serial.printf(", complete name: %s\n", _bluetooth_peer_name);
             } else if (Bluefruit.Scanner.parseReportByType(report, BLE_GAP_AD_TYPE_SHORT_LOCAL_NAME, (uint8_t*) _bluetooth_peer_name, sizeof(_bluetooth_peer_name))) {
-                Serial.printf("%14s %s\n", ", short name: ", _bluetooth_peer_name);
+                Serial.printf(", short name   : %s\n", _bluetooth_peer_name);
             } else {
                 Serial.printf("\n");
             }
