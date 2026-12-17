@@ -6,16 +6,20 @@
 #include "cube.h"
 #include "giiker.h"
 
-static const uint8_t GIIKER_FACE_MAP[] = {5, 3, 4, 0, 1, 2};
+// The 2x2x2 numbers its faces and corners half a turn round (y2) from the 3x3x3: held white up
+// and green in front it reports R, U and F as L, U and B. Its core is fixed to the DBL corner,
+// the first one in its table, so these are the only three faces it ever reports.
+static const uint8_t GIIKER_FACE_MAP_2x2x2[] = {2, 3, 1, 0, 4, 5};
+static const uint8_t GIIKER_FACE_MAP_3x3x3[] = {5, 3, 4, 0, 1, 2};
 static const unsigned char GIIKER_CORNER_FACELET_2x2x2[8][3] = {
-	{11, 6, 13},
-	{9, 3, 4},
-	{8, 17, 2},
-	{10, 12, 19},
-	{22, 15, 7},
-	{20, 5, 1},
-	{21, 0, 16},
 	{23, 18, 14},
+	{21, 0, 16},
+	{20, 5, 1},
+	{22, 15, 7},
+	{10, 12, 19},
+	{8, 17, 2},
+	{9, 3, 4},
+	{11, 6, 13},
 };
 static const unsigned char GIIKER_CORNER_FACELET_3x3x3[8][3] = {
 	{26, 15, 29},
@@ -114,7 +118,10 @@ void giiker_data_callback(uint8_t* data, uint16_t len) {
         }
 
         // Moves
-        cube_move(GIIKER_FACE_MAP[decoded[32]-1], decoded[33]);
+        // A half turn has a code for each direction: 2 clockwise and 9 counter-clockwise
+        const uint8_t * face_map = (g_puzzle == PUZZLE_2x2x2) ? GIIKER_FACE_MAP_2x2x2 : GIIKER_FACE_MAP_3x3x3;
+        uint8_t count = (decoded[33] == 9) ? 2 : decoded[33];
+        cube_move(face_map[decoded[32]-1], count);
 
         // Solved
         cube_solved(cube_corners, cube_edges);

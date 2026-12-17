@@ -5,6 +5,8 @@
 * Reduce power consumption while sleeping from 11.7mA down to 600uA
 * Option to modify display brightness to reduce power consumption (93mA for 100% down to 26mA for 10%)
 * Support for GanTimer (connect as if it was a Bluetooth cube).
+* Fix colors and turn names for the Giiker 2x2x2 (hold it white up and green in front)
+* Fix counter-clockwise half turns on Giiker cubes
 
 ## 0.9.3 (2023-10-29)
 
