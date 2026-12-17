@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.4 (Unreleased)
+## 0.9.4 (2026-12-17)
 
 * Reduce power consumption while sleeping from 11.7mA down to 600uA
 * Option to modify display brightness to reduce power consumption (93mA for 100% down to 26mA for 10%)
