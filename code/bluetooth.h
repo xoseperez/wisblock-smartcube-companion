@@ -13,6 +13,9 @@ typedef volatile uint32_t REG32;
 unsigned char * bluetooth_local_addr();
 unsigned char * bluetooth_peer_addr();
 char * bluetooth_peer_name();
+char * bluetooth_peer_advertised_name();
+uint8_t bluetooth_peer_manufacturer_data(uint8_t ** data);
+uint16_t bluetooth_request_mtu(uint16_t mtu);
 bool bluetooth_discover_service(BLEClientService * service, const char * header, const char * name);
 bool bluetooth_discover_characteristic(BLEClientCharacteristic * characteristic, const char * header, const char * name);
 

@@ -18,6 +18,13 @@ unsigned char _bluetooth_local_addr[6]; // MAC of the current device
 char _bluetooth_peer_name[32]; // Name of the cube we are connected to 
 unsigned char _bluetooth_peer_addr[6]; // MAC of the cube we are connected to
 
+// Name and manufacturer specific data in the advertisement we last connected
+// from, and the address it came from (some cubes only reveal their MAC in there)
+unsigned char _bluetooth_adv_addr[6];
+char _bluetooth_adv_name[32];
+uint8_t _bluetooth_adv_mfr_data[31];
+uint8_t _bluetooth_adv_mfr_len = 0;
+
 // ----------------------------------------------------------------------------
 // Bluetooth utils
 // ----------------------------------------------------------------------------
@@ -32,6 +39,55 @@ unsigned char * bluetooth_peer_addr() {
 
 char * bluetooth_peer_name() {
     return _bluetooth_peer_name;
+}
+
+// Name advertised by the device we are connected to, which is not always the
+// one the device reports once connected (bluetooth_peer_name). Empty if none.
+char * bluetooth_peer_advertised_name() {
+    static char none[1] = {0};
+    if (memcmp(_bluetooth_adv_addr, _bluetooth_peer_addr, 6) != 0) return none;
+    return _bluetooth_adv_name;
+}
+
+// Manufacturer specific data (company id first, little endian) advertised by
+// the device we are connected to. Returns its length, 0 if there was none.
+uint8_t bluetooth_peer_manufacturer_data(uint8_t ** data) {
+    if (memcmp(_bluetooth_adv_addr, _bluetooth_peer_addr, 6) != 0) return 0;
+    *data = _bluetooth_adv_mfr_data;
+    return _bluetooth_adv_mfr_len;
+}
+
+// Bluefruit never starts an ATT MTU exchange as central, so the link stays at
+// the default 23 bytes (20 of payload) unless asked. The answer is handled by
+// the BLE task, so this waits for it here. Returns the MTU in use afterwards.
+uint16_t bluetooth_request_mtu(uint16_t mtu) {
+
+    BLEConnection * connection = Bluefruit.Connection(_bluetooth_handle);
+    if (!connection) return 0;
+
+    uint16_t max = Bluefruit.getMaxMtu(BLE_GAP_ROLE_CENTRAL);
+    if (mtu > max) mtu = max;
+
+    uint16_t current = connection->getMtu();
+    if (current >= mtu) return current;
+
+    if (connection->requestMtuExchange(mtu)) {
+        uint32_t start = millis();
+        while (millis() - start < BLE_MTU_TIMEOUT) {
+            // Fetch it again every time: it is gone if the peer disconnects meanwhile
+            connection = Bluefruit.Connection(_bluetooth_handle);
+            if (!connection) return 0;
+            if (connection->getMtu() != current) break;
+            delay(10);
+        }
+    }
+
+    #if DEBUG > 0
+        Serial.printf("[BLE] ATT MTU: %d\n", connection->getMtu());
+    #endif
+
+    return connection->getMtu();
+
 }
 
 bool bluetooth_connected() {
@@ -98,7 +154,16 @@ void bluetooth_scan_callback(ble_gap_evt_adv_report_t* report) {
         // Add it to the list
         memcpy(mac_values[free_slot], mac, 6);
         mac_time[free_slot] = millis();
-        
+
+        // Keep the name and manufacturer data of the device we are about to connect to
+        memcpy(_bluetooth_adv_addr, mac, 6);
+        memset(_bluetooth_adv_name, 0, sizeof(_bluetooth_adv_name));
+        bool complete = Bluefruit.Scanner.parseReportByType(report, BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME, (uint8_t*) _bluetooth_adv_name, sizeof(_bluetooth_adv_name) - 1);
+        if (!complete) {
+            Bluefruit.Scanner.parseReportByType(report, BLE_GAP_AD_TYPE_SHORT_LOCAL_NAME, (uint8_t*) _bluetooth_adv_name, sizeof(_bluetooth_adv_name) - 1);
+        }
+        _bluetooth_adv_mfr_len = Bluefruit.Scanner.parseReportByType(report, BLE_GAP_AD_TYPE_MANUFACTURER_SPECIFIC_DATA, _bluetooth_adv_mfr_data, sizeof(_bluetooth_adv_mfr_data));
+
         #if DEBUG > 0
 
             Serial.printf("[BLE] Packet from ");
@@ -110,11 +175,10 @@ void bluetooth_scan_callback(ble_gap_evt_adv_report_t* report) {
             Serial.printf(", RSSI: %d dBm", report->rssi);
 
             // Device name
-            memset(_bluetooth_peer_name, 0, sizeof(_bluetooth_peer_name));
-            if (Bluefruit.Scanner.parseReportByType(report, BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME, (uint8_t*) _bluetooth_peer_name, sizeof(_bluetooth_peer_name))) {
-                Serial.printf("%14s %s\n", ", complete name: ", _bluetooth_peer_name);
-            } else if (Bluefruit.Scanner.parseReportByType(report, BLE_GAP_AD_TYPE_SHORT_LOCAL_NAME, (uint8_t*) _bluetooth_peer_name, sizeof(_bluetooth_peer_name))) {
-                Serial.printf("%14s %s\n", ", short name: ", _bluetooth_peer_name);
+            if (complete) {
+                Serial.printf(", complete name: %s\n", _bluetooth_adv_name);
+            } else if (_bluetooth_adv_name[0]) {
+                Serial.printf(", short name   : %s\n", _bluetooth_adv_name);
             } else {
                 Serial.printf("\n");
             }
@@ -141,7 +205,6 @@ void bluetooth_connect_callback(uint16_t conn_handle) {
     }
 
     // Get the reference to current connection
-    connection->getPeerName(_bluetooth_peer_name, sizeof(_bluetooth_peer_name));
     ble_gap_addr_t ble_addr = connection->getPeerAddr();
     _bluetooth_peer_addr[0] = ble_addr.addr[5];
     _bluetooth_peer_addr[1] = ble_addr.addr[4];
@@ -149,6 +212,14 @@ void bluetooth_connect_callback(uint16_t conn_handle) {
     _bluetooth_peer_addr[3] = ble_addr.addr[2];
     _bluetooth_peer_addr[4] = ble_addr.addr[1];
     _bluetooth_peer_addr[5] = ble_addr.addr[0];
+
+    // Name as the device reports it, or as advertised if it does not answer.
+    // The read does not terminate the string, so leave room for that.
+    memset(_bluetooth_peer_name, 0, sizeof(_bluetooth_peer_name));
+    connection->getPeerName(_bluetooth_peer_name, sizeof(_bluetooth_peer_name) - 1);
+    if (0 == _bluetooth_peer_name[0]) {
+        strcpy(_bluetooth_peer_name, bluetooth_peer_advertised_name());
+    }
     
     #if DEBUG > 0
         Serial.printf("[BLE] Connected to %02X:%02X:%02X:%02X:%02X:%02X (%s)\n", 

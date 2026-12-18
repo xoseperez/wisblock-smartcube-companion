@@ -63,6 +63,7 @@ enum {
 #define BLE_NAME                    APP_NAME
 #define BLE_RSSI_FILTER             -45
 #define BLE_TIMEOUT                 100
+#define BLE_MTU_TIMEOUT             1000
 
 // ----------------------------------------------------------------------------
 // Display
