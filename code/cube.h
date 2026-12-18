@@ -14,6 +14,7 @@ enum {
 // ------------------------------------
 
 void cube_setup();
+void cube_loop();
 void cube_reset();
 uint8_t cube_get_battery();
 void cube_set_callback(void (*callback)(uint8_t event, uint8_t * data));

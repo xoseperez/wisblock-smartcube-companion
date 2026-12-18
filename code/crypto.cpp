@@ -48,6 +48,22 @@ bool aes128_encode(uint8_t * data, uint16_t len) {
 
 }
 
+// Plain AES-128-ECB: every whole 16-byte block on its own, no IV and no chaining.
+// The functions above only touch the first and the last block, which is all a
+// GAN frame needs, but would leave the middle of a longer frame untouched.
+// Any trailing bytes short of a whole block are left as they are.
+void aes128_ecb_decode(uint8_t * data, uint16_t len) {
+    for (uint16_t offset = 0; offset + 16 <= len; offset += 16) {
+        _aes.decryptBlock(data + offset, data + offset);
+    }
+}
+
+void aes128_ecb_encode(uint8_t * data, uint16_t len) {
+    for (uint16_t offset = 0; offset + 16 <= len; offset += 16) {
+        _aes.encryptBlock(data + offset, data + offset);
+    }
+}
+
 void aes128_init(uint8_t * key, uint8_t * iv) {
     
     // Copy keys

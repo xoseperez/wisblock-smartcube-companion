@@ -715,6 +715,7 @@ void loop() {
     //bluetooth_loop();
     //timer_loop();
     touch_loop();
+    cube_loop();
     //display_loop();
     state_machine();
     system_wdt_feed();
