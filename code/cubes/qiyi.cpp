@@ -57,6 +57,10 @@ static const char QIYI_SOLVED[] = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLL
 // the face (here as its URFDLB index) and odd codes are counter-clockwise
 static const uint8_t QIYI_MOVES[] = {4, 1, 3, 0, 2, 5};
 
+// Names the cubes go by. A GAN Gen1 cube has the very same service and
+// characteristic, so the name is what tells them apart.
+static const char * QIYI_NAME_PREFIXES[] = {"QY-QYSC", "XMD-TornadoV4-i"};
+
 // Names end with the last two bytes of the MAC. The first four depend on the
 // model, which is how the MAC can be rebuilt when nothing else gives it away.
 static const uint8_t QIYI_MAC_HEAD_A[] = {0xCC, 0xA2, 0x00, 0x00};          // QY-QYSC-A-XXXX
@@ -78,6 +82,25 @@ static const uint8_t QIYI_AES128_IV[16] = { 0 };
 
 void qiyi_init_aes128() {
     aes128_init((uint8_t *) QIYI_AES128_KEY, (uint8_t *) QIYI_AES128_IV);
+}
+
+// ----------------------------------------------------------------------------
+// Identification
+// ----------------------------------------------------------------------------
+
+static bool qiyi_is_qiyi_name(const char * name) {
+    for (uint8_t i=0; i<sizeof(QIYI_NAME_PREFIXES) / sizeof(QIYI_NAME_PREFIXES[0]); i++) {
+        if (strncmp(name, QIYI_NAME_PREFIXES[i], strlen(QIYI_NAME_PREFIXES[i])) == 0) return true;
+    }
+    return false;
+}
+
+// The name the device reports once connected and the one it advertises need
+// not be the same: returns whichever is a QiYi name, or nullptr if neither is
+static const char * qiyi_name() {
+    if (qiyi_is_qiyi_name(bluetooth_peer_name())) return bluetooth_peer_name();
+    if (qiyi_is_qiyi_name(bluetooth_peer_advertised_name())) return bluetooth_peer_advertised_name();
+    return nullptr;
 }
 
 // ----------------------------------------------------------------------------
@@ -118,7 +141,7 @@ static const uint8_t * qiyi_mac_from_name(const char * name, uint8_t * tail) {
 // the advertisement's manufacturer data, the address we are connected to
 // (unless its last bytes disagree with the name, which means it is a random
 // address and not the MAC), and last a guess from the name.
-static void qiyi_find_mac(uint8_t * mac) {
+static void qiyi_find_mac(const char * name, uint8_t * mac) {
 
     // Manufacturer data: company id, then the MAC least significant byte first
     uint8_t * mfr;
@@ -132,7 +155,7 @@ static void qiyi_find_mac(uint8_t * mac) {
     }
 
     uint8_t tail[2];
-    const uint8_t * head = qiyi_mac_from_name(bluetooth_peer_name(), tail);
+    const uint8_t * head = qiyi_mac_from_name(name, tail);
     unsigned char * addr = bluetooth_peer_addr();
 
     if ((head == nullptr) || ((addr[4] == tail[0]) && (addr[5] == tail[1]))) {
@@ -380,9 +403,22 @@ bool qiyi_start(uint16_t conn_handle) {
 
     (void) conn_handle;
 
+    // A greeting left over from a previous connection must not go on writing
+    // to whatever this new device turns out to be
+    _qiyi_greeting = false;
+
     // Discover services & characteristics
     if (!bluetooth_discover_service(&_qiyi_service_data, "QY ", "data")) return false;
     if (!bluetooth_discover_characteristic(&_qiyi_characteristic_data, "QY ", "data")) return false;
+
+    // A GAN Gen1 cube has this same service and characteristic
+    const char * name = qiyi_name();
+    if (!name) {
+        #if DEBUG > 0
+            Serial.printf("[QY ] '%s' is not a QiYi cube name. Skipping.\n", bluetooth_peer_name());
+        #endif
+        return false;
+    }
 
     // The hello is a 32-byte write and a state change a 96-byte notification.
     // Neither fits the default 23-byte ATT MTU: a notification cannot be
@@ -406,7 +442,7 @@ bool qiyi_start(uint16_t conn_handle) {
     qiyi_init_aes128();
 
     // Greet the cube, and keep doing it from qiyi_loop until it answers
-    qiyi_find_mac(_qiyi_mac);
+    qiyi_find_mac(name, _qiyi_mac);
     qiyi_data_send_hello();
     _qiyi_greeting = true;
 
