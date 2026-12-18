@@ -19,7 +19,7 @@ bool _save_solve = false;
 Ring _ring;
 bool _scramble_update = false;
 
-uint8_t g_user = 3;
+uint8_t g_user = 0;
 uint8_t g_puzzle = PUZZLE_3x3x3;
 unsigned char g_state = STATE_INTRO;
 unsigned char g_mode = MODE_NONE;

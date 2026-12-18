@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0 (2026-12-18)
+
+* Support for QiYi cubes (tested with the QiYi Smart Cube)
+
 ## 0.9.4 (2026-12-17)
 
 * Reduce power consumption while sleeping from 11.7mA down to 600uA
